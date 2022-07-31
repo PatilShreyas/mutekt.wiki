@@ -1,5 +1,3 @@
-# Code generation with Mutekt
-
 Assuming the following definition of a state model:
 
 ```kotlin 
