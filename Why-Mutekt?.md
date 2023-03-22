@@ -103,5 +103,5 @@ class NotesViewModel: ViewModel() {
 
 ---
 
-[***Refer to this Wiki***](https://github.com/PatilShreyas/mutekt/wiki/Code-generation-with-Mutekt) to know what code 
+[***Refer to this Wiki***](https://github.com/PatilShreyas/mutekt/wiki/Generated-Code-with-Mutekt) to know what code 
 is generated under the hood by Mutekt.
