@@ -13,12 +13,15 @@ Under the hood, Mutekt generates the following code for the above example model.
 
 ```kotlin
 
+
 /**
  * Mutable state model for [NotesState]
  */
-public interface MutableNotesState : NotesState, StateFlowable<NotesState> {
+public interface MutableNotesState : NotesState, MutektMutableState<NotesState, MutableNotesState> {
     public override var isLoading: Boolean
+
     public override var notes: List<String>
+
     public override var error: String?
 }
 
@@ -33,6 +36,8 @@ private class MutableNotesStateImpl(
     notes: List<String>,
     error: String?,
 ) : MutableNotesState {
+    private val _atomicExecutor: AtomicExecutor = AtomicExecutor()
+
     private val _isLoading: MutableStateFlow<Boolean> = MutableStateFlow(isLoading)
 
     public override var isLoading: Boolean
@@ -58,7 +63,8 @@ private class MutableNotesStateImpl(
         }
 
     private val _immutableStateFlowImpl: StateFlow<NotesState> = object : StateFlow<NotesState> {
-        public override val replayCache: List<NotesState> get() = listOf(value)
+        public override val replayCache: List<NotesState>
+            get() = listOf(value)
 
         public override val `value`: NotesState
             get() = ImmutableNotesState(
@@ -67,18 +73,29 @@ private class MutableNotesStateImpl(
                 error = _error.value,
             )
 
-        public override suspend fun collect(collector: FlowCollector<NotesState>): Nothing = coroutineScope {
-            combine(_isLoading, _notes, _error) { params ->
-                ImmutableNotesState(
-                    isLoading = params[0] as kotlin.Boolean,
-                    notes = params[1] as kotlin.collections.List<kotlin.String>,
-                    error = params[2] as kotlin.String?,
-                )
-            }.stateIn(this).collect(collector)
-        }
+        public override suspend fun collect(collector: FlowCollector<NotesState>): Nothing =
+            coroutineScope {
+                combine(_atomicExecutor.executing, _isLoading, _notes, _error) { params ->
+                    val isUpdating = params[0] as Boolean
+                    if (!isUpdating) {
+                        value
+                    } else {
+                        null
+                    }
+                }
+                    .filterNotNull()
+                    .stateIn(this)
+                    .collect(collector)
+            }
+
     }
-    
+
+
     public override fun asStateFlow(): StateFlow<NotesState> = _immutableStateFlowImpl
+
+    public override fun update(mutate: MutableNotesState.() -> Unit): Unit {
+        _atomicExecutor.execute { mutate() }
+    }
 }
 
 /**
@@ -89,4 +106,19 @@ public fun MutableNotesState(
     notes: List<String>,
     error: String?,
 ): MutableNotesState = MutableNotesStateImpl(isLoading, notes, error)
+
+/**
+ * Creates an instance of state model [NotesState]
+ */
+public fun NotesState(
+    isLoading: Boolean,
+    notes: List<String>,
+    error: String?,
+): NotesState = ImmutableNotesState(isLoading, notes, error)
+
+/**
+ * Creates a mutable [NotesState] instance from this state model
+ */
+public fun NotesState.mutable(): MutableNotesState = MutableNotesState(isLoading, notes, error)
+
 ```
